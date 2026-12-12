@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Aperture · Library</title>
+<link rel="stylesheet" href="style.css"></head><body><main>
+<h1>My Library</h1><p class="s"><a href="index.html">← Back</a></p>
+<div class="card" id="login"><button id="signin">Sign in with Google</button></div>
+<div class="card" id="app" hidden><button id="all">Download all</button><div id="msg"></div></div>
+<div id="list"></div></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,getDocs,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getStorage,ref,getDownloadURL} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import {firebaseConfig,ADMIN_EMAIL} from "./config.js";
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb),st=getStorage(fb),$=id=>document.getElementById(id);
+let songs=[];
+$("signin").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider());
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function save(s){const r=await fetch(await getDownloadURL(ref(st,s.path)));
+  const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=s.filename;a.click()}
+onAuthStateChanged(auth,async u=>{
+  const ok=u&&u.emailVerified&&u.email.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+  $("login").hidden=!!ok;$("app").hidden=!ok;if(u&&!ok){alert("Not allowed.");return signOut(auth)}
+  if(!ok)return;
+  songs=(await getDocs(query(collection(db,"songs"),orderBy("createdAt","desc")))).docs.map(d=>d.data());
+  $("list").innerHTML=songs.map((s,i)=>`<div class="card song"><img src="${esc(s.thumbnail)}" alt=""><div><b>${esc(s.title)}</b><small>${esc(s.artist)} · ${esc(s.format)}</small></div><button data-i="${i}">Get</button></div>`).join("")||"<p class='s'>Nothing yet.</p>";
+  $("list").onclick=e=>{const i=e.target.dataset.i;if(i!=null)save(songs[i])};
+});
+$("all").onclick=async()=>{for(let i=0;i<songs.length;i++){$("msg").textContent=`Downloading ${i+1}/${songs.length}…`;await save(songs[i]);await new Promise(r=>setTimeout(r,600))}$("msg").textContent="Done.";};
+</script></body></html>

@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Aperture</title>
+<link rel="stylesheet" href="style.css"></head><body><main>
+<h1>Aperture</h1><p class="s">Paste a YouTube or Instagram link.</p>
+<div class="card" id="login"><button id="signin">Sign in with Google</button></div>
+<div class="card" id="app" hidden>
+  <input id="url" placeholder="https://youtube.com/watch?v=…" inputmode="url">
+  <div class="row"><button id="mp3">Download MP3</button><button id="mp4" class="alt">Download MP4</button></div>
+  <div id="msg"></div>
+  <p class="s" style="margin-top:16px"><a href="admin.html">Open my library →</a> · <a href="#" id="out">Sign out</a></p>
+</div></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {firebaseConfig,API_URL,ADMIN_EMAIL} from "./config.js";
+const auth=getAuth(initializeApp(firebaseConfig)),$=id=>document.getElementById(id);
+$("signin").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider());
+$("out").onclick=e=>{e.preventDefault();signOut(auth)};
+onAuthStateChanged(auth,u=>{const ok=u&&u.emailVerified&&u.email.toLowerCase()===ADMIN_EMAIL.toLowerCase();
+  $("login").hidden=!!ok;$("app").hidden=!ok;if(u&&!ok){alert("This account isn't allowed.");signOut(auth)}});
+async function go(format){
+  const url=$("url").value.trim();if(!url)return;
+  const b=[$("mp3"),$("mp4")];b.forEach(x=>x.disabled=true);$("msg").textContent="Downloading & tagging… this can take a minute.";
+  try{
+    const r=await fetch(API_URL+"/api/download",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+await auth.currentUser.getIdToken()},body:JSON.stringify({url,format})});
+    if(!r.ok)throw new Error((await r.json()).error);
+    const name=decodeURIComponent(r.headers.get("X-Filename")||"aperture."+format);
+    const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=name;a.click();
+    $("msg").textContent="Saved: "+name+" (also backed up to your library)";
+  }catch(e){$("msg").textContent="Error: "+e.message}
+  b.forEach(x=>x.disabled=false);
+}
+$("mp3").onclick=()=>go("mp3");$("mp4").onclick=()=>go("mp4");
+</script></body></html>
